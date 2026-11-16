@@ -22,4 +22,4 @@ const rateLimiter = new RequestRateLimiter(cache);
 
 new GameController(rounds, rateLimiter).register(app);
 
-await app.listen({ host: '0.0.0.0', port: config.port });
+export default app;

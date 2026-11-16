@@ -5,11 +5,6 @@ export class ServerConfig {
       throw new Error('REST_COUNTRIES_API_KEY must be set on the API server.');
     }
 
-    const port = Number(environment.PORT ?? environment.API_PORT ?? 3001);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new Error('API_PORT must be a valid TCP port.');
-    }
-
     const cacheUrl = environment.UPSTASH_REDIS_REST_URL?.trim() ?? '';
     const cacheToken = environment.UPSTASH_REDIS_REST_TOKEN?.trim() ?? '';
     if (Boolean(cacheUrl) !== Boolean(cacheToken)) {
@@ -19,6 +14,14 @@ export class ServerConfig {
       throw new Error('Upstash REST cache settings are required on Vercel.');
     }
 
-    return Object.freeze({ apiKey, port, cacheUrl, cacheToken });
+    return Object.freeze({ apiKey, cacheUrl, cacheToken });
+  }
+
+  static localPortFromEnvironment(environment = process.env) {
+    const port = Number(environment.PORT ?? environment.API_PORT ?? 3001);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error('API_PORT must be a valid TCP port.');
+    }
+    return port;
   }
 }

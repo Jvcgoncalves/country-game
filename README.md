@@ -43,11 +43,11 @@ npm run typecheck
 npm run test
 ```
 
-The API build emits JavaScript to `apps/api/dist`; `npm run start --workspace=@guess-flags/api` starts that build. Vitest runs API unit tests from `apps/api/test`.
+The API build emits JavaScript to `apps/api/dist`; `npm run start --workspace=@guess-flags/api` starts that build. Vercel imports the exported Fastify app without opening a local port. Vitest runs API unit tests from `apps/api/test`.
 
 ## Continuous integration
 
-GitHub Actions runs lint, tests, type checks, and production builds on every push and pull request using Node.js 22. Pushing a `v*` tag also validates that its version matches the root, web, and API package versions. After validation, the workflow builds deployable artifacts and sends them to Netlify and Vercel. Netlify receives the already built `apps/web/dist`; Vercel receives its Build Output API artifact through a prebuilt deployment.
+GitHub Actions runs lint, tests, type checks, and production builds on every push and pull request using Node.js 22. Pushing a `v*` tag also validates that its version matches the root, web, and API package versions. After validation, the workflow uploads the built `apps/web/dist` artifact to Netlify and deploys the API source to Vercel for a production build. The workflow checks production health and a game round before deploying the web app.
 
 Configure these GitHub repository secrets for tag releases: `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. Before the first release tag, add the repository variable `VERCEL_API_DOMAIN` with the hostname assigned to the API project, without a scheme or path. GitHub Actions uses these values to deploy; no local provider login is needed. Keep `REST_COUNTRIES_API_KEY` and the Upstash credentials in Vercel's project settings.
 
@@ -55,7 +55,7 @@ The web app bundles Atkinson Hyperlegible and Barlow Condensed locally. Their SI
 
 ## API and REST Countries v5
 
-The API exposes `GET /api/health` and `GET /api/round?count=5&language=en`. Round size defaults to 5 and accepts 1–50; requests above 50 are rejected. Language accepts `en` or `pt-BR`.
+The API exposes `GET /`, `GET /api/health`, and `GET /api/round?count=5&language=en`. Round size defaults to 5 and accepts 1–50; requests above 50 are rejected. Language accepts `en` or `pt-BR`.
 
 Round responses contain only each question's country code, selected-language answer and aliases, capital and currency hints, and public flag CDN URL. The REST Countries API key never reaches the web app. The server requests only `names.common`, `names.official`, `names.translations.por`, `codes.alpha_2`, `capitals`, and `currencies`.
 
@@ -71,11 +71,11 @@ The tag workflow uploads the built `apps/web/dist` directory to the existing Net
 
 ## Vercel API deployment
 
-Create a separate Vercel project for this repository and set its Root Directory to `apps/api`. Keep the npm workspace root and lockfile available to the build by enabling **Include source files outside of the Root Directory** if Vercel asks. Vercel detects the Fastify entry at `src/server.ts`; leave its framework build settings at their defaults.
+Create a separate Vercel project for this repository and set its Root Directory to `apps/api`. Keep the npm workspace root and lockfile available to the build by enabling **Include source files outside of the Root Directory** if Vercel asks. Vercel detects the Fastify entry at `src/server.ts`, which exports the app; leave its framework build settings at their defaults.
 
 Add `REST_COUNTRIES_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` as Vercel server environment variables for the environments where the API runs. Never add these secrets to Netlify or a `VITE_*` variable. Set the API project's assigned production hostname as the `VERCEL_API_DOMAIN` GitHub repository variable before the first release tag.
 
-After validation, GitHub Actions runs `vercel build --prod`, uploads the generated `.vercel/output` artifact, then deploys that artifact with `vercel deploy --prebuilt --prod`. Vercel's deployment instructions: [Fastify](https://vercel.com/kb/guide/ship-a-fastify-app-on-vercel) and [monorepos](https://vercel.com/docs/monorepos).
+After validation, GitHub Actions runs `vercel deploy --prod`. Vercel builds the API with its production environment variables, including Secret values unavailable to `vercel pull`. Vercel's deployment instructions: [Fastify](https://vercel.com/kb/guide/ship-a-fastify-app-on-vercel) and [monorepos](https://vercel.com/docs/monorepos).
 
 ## Project
 
