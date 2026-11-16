@@ -1,2 +1,0 @@
-/api/* https://YOUR-VERCEL-API-DOMAIN/api/:splat 200
-/* / 302

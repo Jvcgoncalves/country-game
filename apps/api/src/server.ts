@@ -22,4 +22,10 @@ const rateLimiter = new RequestRateLimiter(cache);
 
 new GameController(rounds, rateLimiter).register(app);
 
+// Vercel captures the native HTTP listener. Awaiting listen here would block its module import.
+app.listen({ host: '0.0.0.0', port: ServerConfig.localPortFromEnvironment() }).catch((error: unknown) => {
+  app.log.error(error);
+  process.exitCode = 1;
+});
+
 export default app;

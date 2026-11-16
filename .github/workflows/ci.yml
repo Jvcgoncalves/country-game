@@ -36,9 +36,6 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-      - name: Build workspaces
-        run: npm run build
-
       - name: Validate release tag
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -53,17 +50,38 @@ jobs:
             fi
           done
 
-      - name: Upload web production artifact
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v7
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        app: [api, web]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          name: web-dist
-          path: apps/web/dist
-          if-no-files-found: error
-          retention-days: 1
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build API
+        if: matrix.app == 'api'
+        run: npm run build:api
+
+      - name: Build web app
+        if: matrix.app == 'web'
+        env:
+          # Validation only. Production web builds read the Netlify site environment.
+          VERCEL_API_DOMAIN: build-check.vercel.app
+        run: npm run build:web
 
   release-preflight:
-    needs: validate
+    needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -135,7 +153,6 @@ jobs:
     env:
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
       NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-      VERCEL_API_DOMAIN: ${{ vars.VERCEL_API_DOMAIN }}
     steps:
       - name: Check out release commit
         uses: actions/checkout@v7
@@ -145,17 +162,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Download web production artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: web-dist
-          path: apps/web/dist
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Set Vercel API proxy hostname
-        working-directory: apps/web/dist
-        run: |
-          grep -Fq 'YOUR-VERCEL-API-DOMAIN' _redirects
-          sed -i "s/YOUR-VERCEL-API-DOMAIN/$VERCEL_API_DOMAIN/g" _redirects
-
-      - name: Deploy prebuilt web app to Netlify
-        run: npm exec --yes --package=netlify-cli@latest -- netlify deploy --filter=@guess-flags/web --dir=apps/web/dist --no-build --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN"
+      - name: Build and deploy web app with Netlify production variables
+        run: npm exec --yes --package=netlify-cli@latest -- netlify deploy --filter=@guess-flags/web --build --context=production --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN"
