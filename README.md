@@ -52,7 +52,7 @@ npm run test
 
 `build:api` builds only the API into `apps/api/dist`, without loading web variables. `build:web` builds only the interface into `apps/web/dist`, without requiring API credentials. `build` remains an optional aggregate command. `npm run start --workspace=@guess-flags/api` starts the compiled API with `apps/api/.env`.
 
-Both local development and Vercel use `apps/api/src/server.ts`. The entry registers routes and calls `listen()` without a top-level await: Vercel intercepts the native HTTP listener during import and binds it itself. Exporting a Fastify instance alone does not provide the native listener this runtime expects. Tests cover this import sequence and dependency-free health endpoints.
+Local development starts Fastify from `apps/api/src/local-server.ts`. Vercel bundles `apps/api/src/server.ts` and calls its exported Node.js request handler. Both use the same Fastify routes.
 
 ## Continuous integration
 
@@ -86,11 +86,11 @@ The tag workflow runs `netlify deploy --build --context=production --prod` again
 
 ## Vercel API deployment
 
-Create a separate Vercel project for this repository and set its Root Directory to `apps/api`. Keep the npm workspace root and lockfile available to the build by enabling **Include source files outside of the Root Directory**. `apps/api/vercel.json` selects Fastify. Leave Build Command and Output Directory overrides disabled: Vercel bundles the TypeScript API entry at `src/server.ts` directly, without building the web app. The API package pins Node.js to 22.x to match CI.
+Create a separate Vercel project for this repository and set its Root Directory to `apps/api`. Enable **Include source files outside of the Root Directory** so the build can access the npm workspace and lockfile. `apps/api/vercel.json` selects Fastify and resets the build, install, and output directory overrides. Vercel bundles `src/server.ts` directly. The API package pins Node.js to 22.x to match CI.
 
-Add `REST_COUNTRIES_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` as Vercel server environment variables for the environments where the API runs. Missing API credentials or an incomplete Redis configuration prevent server startup and produce an invocation error, even on the health route. Never add these secrets to Netlify or a `VITE_*` variable. Set the stable API production hostname independently in Netlify and in the GitHub repository variable `VERCEL_API_DOMAIN`.
+Add `REST_COUNTRIES_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` as Vercel server environment variables for the environments where the API runs. Missing credentials or invalid Redis configuration produce HTTP 503 and a startup error in Vercel Runtime Logs. Never add these secrets to Netlify or a `VITE_*` variable. Set the stable API production hostname independently in Netlify and in the GitHub repository variable `VERCEL_API_DOMAIN`.
 
-After applying the root directory, runtime, and environment settings, redeploy the API. Verify `GET /` and `GET /api/health` return `{"status":"ok"}`, then request `/api/round?count=1&language=en` to exercise Redis and REST Countries. An invocation timeout without external requests is consistent with the previous entry exporting Fastify without starting its native listener; production runtime logs are still needed to distinguish that from missing environment settings.
+After applying the root directory, runtime, and environment settings, redeploy the API. Verify `GET /` and `GET /api/health` return `{"status":"ok"}`, then request `/api/round?count=1&language=en` to exercise Redis and REST Countries.
 
 After validation, GitHub Actions runs `vercel deploy --prod`. Vercel builds the API with its production environment variables, including Secret values unavailable to `vercel pull`. Vercel's deployment instructions: [Fastify](https://vercel.com/kb/guide/ship-a-fastify-app-on-vercel) and [monorepos](https://vercel.com/docs/monorepos).
 

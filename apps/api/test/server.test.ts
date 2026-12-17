@@ -1,41 +1,56 @@
 import { once } from 'node:events';
-import { Server } from 'node:http';
+import { createServer } from 'node:http';
 import { afterEach, expect, it, vi } from 'vitest';
 
 afterEach(() => {
+  vi.resetModules();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
-it('exposes the HTTP listener to Vercel without blocking import or calling upstream services', async () => {
-  vi.stubEnv('VERCEL', '1');
-  vi.stubEnv('REST_COUNTRIES_API_KEY', 'server-test-key');
+it.each([
+  { apiKey: 'server-test-key', status: 200, body: { status: 'ok' } },
+  { apiKey: '', status: 503, body: { error: 'service_unavailable', message: 'API startup failed.' } },
+])('serves Vercel health routes with HTTP $status without upstream requests', async ({ apiKey, status, body }) => {
+  const httpRequest = globalThis.fetch;
+  vi.stubEnv('PORT', 'unused-by-vercel');
+  vi.stubEnv('REST_COUNTRIES_API_KEY', apiKey);
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://cache.example.com');
   vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'server-test-token');
   const upstream = vi.fn(() => { throw new Error('Unexpected upstream request.'); });
   vi.stubGlobal('fetch', upstream);
+  const startupLog = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-  // Vercel intercepts listen during import and binds the captured server afterward.
-  const listener = vi.spyOn(Server.prototype, 'listen').mockImplementationOnce(function (this: Server) {
-    return this;
-  });
-  const app = (await import('../src/server.js')).default;
+  const { default: handler } = await import('../src/server.js');
+  const server = createServer(handler);
 
   try {
-    await vi.waitFor(() => expect(listener).toHaveBeenCalledOnce());
-    listener.mockRestore();
-    const listening = once(app.server, 'listening');
-    app.server.listen(0, '127.0.0.1');
+    const listening = once(server, 'listening');
+    server.listen(0, '127.0.0.1');
     await listening;
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected the API to listen on a TCP port.');
+    }
 
     for (const url of ['/', '/api/health']) {
-      const response = await app.inject({ method: 'GET', url });
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ status: 'ok' });
+      const response = await httpRequest(`http://127.0.0.1:${address.port}${url}`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual(body);
     }
     expect(upstream).not.toHaveBeenCalled();
+    if (!apiKey) {
+      expect(startupLog).toHaveBeenCalledWith(
+        'API startup failed:',
+        'REST_COUNTRIES_API_KEY must be set on the API server.',
+      );
+    }
   } finally {
-    await app.close();
+    const closed = once(server, 'close');
+    server.close();
+    await closed;
   }
 });

@@ -7,9 +7,9 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --import tsx --watch src/server.ts",
+    "dev": "node --env-file-if-exists=.env --import tsx --watch src/local-server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node --env-file-if-exists=.env dist/server.js",
+    "start": "node --env-file-if-exists=.env dist/local-server.js",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
